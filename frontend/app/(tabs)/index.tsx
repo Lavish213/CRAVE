@@ -16,6 +16,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { fetchPlaces, PlaceOut } from '../../src/api/places';
 import { useCityStore } from '../../src/stores/cityStore';
 import { useCravesStore } from '../../src/stores/cravesStore';
+import { useDiscoveryContextStore } from '../../src/stores/discoveryContextStore';
 import { useToast } from '../../src/hooks/useToast';
 import { useRecommendations } from '../../src/hooks/useRecommendations';
 import { useLocation } from '../../src/hooks/useLocation';
@@ -62,6 +63,7 @@ interface DiscoverySection {
 }
 
 type FeedRow =
+  | { kind: 'decision_header'; cards: DecisionSessionCard[] }
   | { kind: 'decision'; card: DecisionSessionCard; position: number }
   | { kind: 'discovery_header'; section: DiscoverySection }
   | { kind: 'place'; place: PlaceOut; reason: DiscoveryReason; position: number };
@@ -83,6 +85,7 @@ function uniquePlaces(
 
 export default function FeedScreen() {
   const router = useRouter();
+  const setSearchMapHandoff = useDiscoveryContextStore((s) => s.setSearchMapHandoff);
   const prefetchPlace = usePrefetchPlace();
   const selectedCity = useCityStore((s) => s.selectedCity);
   const initCities = useCityStore((s) => s.initCities);
@@ -275,11 +278,16 @@ export default function FeedScreen() {
   }, [decisionCards, filteredPlaces, recommendations, saves, user]);
 
   const rows = useMemo<FeedRow[]>(() => {
-    const result: FeedRow[] = decisionCards.map((card, position) => ({
-      kind: 'decision',
-      card,
-      position,
-    }));
+    const result: FeedRow[] = decisionCards.length > 0
+      ? [{ kind: 'decision_header', cards: decisionCards } as FeedRow]
+      : [];
+    result.push(
+      ...decisionCards.map((card, position): FeedRow => ({
+        kind: 'decision',
+        card,
+        position,
+      })),
+    );
 
     let discoveryPosition = 0;
     for (const section of discoverySections) {
@@ -486,6 +494,29 @@ export default function FeedScreen() {
   // React.memo, forcing every visible card to re-render instead of just
   // the one whose own props actually changed.
   const renderFeedRow = useCallback(({ item: row }: { item: FeedRow }) => {
+    if (row.kind === 'decision_header') {
+      return (
+        <TouchableOpacity
+          style={styles.decisionMapLink}
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setSearchMapHandoff({
+              query: 'todays-picks',
+              label: "Today's picks",
+              items: row.cards.map((card) => card.place),
+              scope: 'all',
+            });
+            router.push('/(tabs)/map');
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="View today's picks on the map"
+        >
+          <Ionicons name="map-outline" size={14} color={Colors.brand} />
+          <Text style={styles.decisionMapLinkText}>Map these picks</Text>
+        </TouchableOpacity>
+      );
+    }
+
     if (row.kind === 'decision') return renderDecisionCard(row.card, row.position);
 
     if (row.kind === 'discovery_header') {
@@ -518,7 +549,7 @@ export default function FeedScreen() {
         />
       </View>
     );
-  }, [renderDecisionCard, router, selectedCity?.id, prefetchPlace, handleSave, isSaved]);
+  }, [renderDecisionCard, router, selectedCity?.id, prefetchPlace, handleSave, isSaved, setSearchMapHandoff]);
 
   return (
     <View style={styles.container}>
@@ -569,6 +600,7 @@ export default function FeedScreen() {
               keyExtractor={(row) => {
                 if (row.kind === 'place') return `discovery-${row.reason}-${row.place.id}`;
                 if (row.kind === 'decision') return `decision-${row.card.role}-${row.card.place.id}`;
+                if (row.kind === 'decision_header') return 'decision-header';
                 return `discovery-header-${row.section.reason}`;
               }}
               getItemType={(row) => row.kind}
@@ -667,6 +699,16 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
   },
   decisionCard: { marginBottom: 0 },
+  decisionMapLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-end',
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.sm,
+    minHeight: 32,
+  },
+  decisionMapLinkText: { fontSize: 13, fontWeight: '700', color: Colors.brand },
   discoveryHeader: {
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.sm,

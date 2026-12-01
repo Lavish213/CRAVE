@@ -234,7 +234,16 @@ export default function MapScreen() {
 
   const searchMapHandoff = useDiscoveryContextStore((s) => s.searchMapHandoff);
   const clearSearchMapHandoff = useDiscoveryContextStore((s) => s.clearSearchMapHandoff);
-  const [viewMode, setViewMode] = useState<'city' | 'saved' | 'search'>(searchMapHandoff ? 'search' : 'city');
+  const requestSavedMapView = useDiscoveryContextStore((s) => s.requestSavedMapView);
+  const clearRequestSavedMapView = useDiscoveryContextStore((s) => s.clearRequestSavedMapView);
+  const [viewMode, setViewMode] = useState<'city' | 'saved' | 'search'>(
+    searchMapHandoff ? 'search' : requestSavedMapView ? 'saved' : 'city',
+  );
+
+  useEffect(() => {
+    if (!requestSavedMapView) return;
+    clearRequestSavedMapView();
+  }, [requestSavedMapView, clearRequestSavedMapView]);
   const [filterVisible, setFilterVisible] = useState(false);
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const programmaticMoveRef = useRef(false);
@@ -791,7 +800,9 @@ export default function MapScreen() {
           accessibilityRole="button"
           accessibilityLabel="Exit search results map"
         >
-          <Text style={styles.searchContextText}>Results for “{searchMapHandoff.query}” · Exit</Text>
+          <Text style={styles.searchContextText}>
+            {searchMapHandoff.label ?? `Results for “${searchMapHandoff.query}”`} · Exit
+          </Text>
         </TouchableOpacity>
       )}
 

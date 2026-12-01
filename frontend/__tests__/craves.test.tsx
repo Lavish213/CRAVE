@@ -178,6 +178,9 @@ describe('CravesScreen — async truth and exposure instrumentation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockFlashListProps = null;
+    require('../src/stores/discoveryContextStore').useDiscoveryContextStore.setState({
+      requestSavedMapView: false,
+    });
     mockedUseAuthStore.mockImplementation((selector: (s: { user: typeof mockUser }) => unknown) =>
       selector({ user: mockUser }),
     );
@@ -265,6 +268,28 @@ describe('CravesScreen — async truth and exposure instrumentation', () => {
       rank_percentile: 0.5, city_id: 'city-sf',
     }));
     expect(mockPush).toHaveBeenCalledWith('/place/p1');
+  });
+
+  it('seeds the saved-map handoff and navigates to the contextual Map when "Map" is pressed', async () => {
+    const { useDiscoveryContextStore } = require('../src/stores/discoveryContextStore');
+    const { getByLabelText } = renderScreen();
+    await waitFor(() => expect(mockFlashListProps?.data.length).toBeGreaterThan(0));
+
+    expect(useDiscoveryContextStore.getState().requestSavedMapView).toBe(false);
+    fireEvent.press(getByLabelText('View your saved places on the map'));
+
+    expect(useDiscoveryContextStore.getState().requestSavedMapView).toBe(true);
+    expect(mockPush).toHaveBeenCalledWith('/(tabs)/map');
+  });
+
+  it('hides the "Map" entry when there are no saved places', async () => {
+    mockLoadSaves.mockImplementation(async () => {
+      mockStoreState = { ...mockStoreState, saves: [] };
+    });
+    const { queryByLabelText } = renderScreen();
+    await waitFor(() => expect(mockFlashListProps).toBeTruthy());
+
+    expect(queryByLabelText('View your saved places on the map')).toBeNull();
   });
 
   it('only exposes matched shared Craves and preserves matched-only position', async () => {

@@ -17,6 +17,7 @@ import * as Haptics from 'expo-haptics';
 import { SkeletonRowList } from '../../src/components/SkeletonCard';
 import { SectionHeader } from '../../src/components/SectionHeader';
 import { useCravesStore } from '../../src/stores/cravesStore';
+import { useDiscoveryContextStore } from '../../src/stores/discoveryContextStore';
 import { useCravesReasoned } from '../../src/hooks/useCravesReasoned';
 import { useLocation } from '../../src/hooks/useLocation';
 import { useToast } from '../../src/hooks/useToast';
@@ -57,6 +58,7 @@ type CravesRow =
 
 export default function CravesScreen() {
   const router = useRouter();
+  const setRequestSavedMapView = useDiscoveryContextStore((s) => s.setRequestSavedMapView);
   const prefetchPlace = usePrefetchPlace();
   const { saves, loading: savesLoading, error: savesError, loadSaves, removeSave } = useCravesStore();
   const toast = useToast((s) => s.show);
@@ -720,6 +722,22 @@ export default function CravesScreen() {
     </TouchableOpacity>
   );
 
+  const mapBtn = (
+    <TouchableOpacity
+      style={styles.shareBtn}
+      onPress={() => {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        setRequestSavedMapView();
+        router.push('/(tabs)/map');
+      }}
+      accessibilityRole="button"
+      accessibilityLabel="View your saved places on the map"
+    >
+      <Ionicons name="map-outline" size={16} color={Colors.brand} />
+      <Text style={styles.shareBtnText}>Map</Text>
+    </TouchableOpacity>
+  );
+
   const handleShareSubmitted = (mode: 'link' | 'name' | 'suggest') => {
     // A suggestion has no visible record of its own (HitlistSuggestion is
     // write-only -- see src/api/crave.ts's suggestPlace) and doesn't feed
@@ -805,7 +823,10 @@ export default function CravesScreen() {
                 </View>
               ) : null}
             </View>
-            {shareBtn}
+            <View style={styles.screenHeaderActions}>
+              {saves.length > 0 ? mapBtn : null}
+              {shareBtn}
+            </View>
           </View>
         }
       />
@@ -829,6 +850,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.md,
   },
   screenHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  screenHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   shareBtn: {
     flexDirection: 'row',
     alignItems: 'center',

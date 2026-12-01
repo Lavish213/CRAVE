@@ -225,6 +225,42 @@ describe('FeedScreen', () => {
     expect(mockPush).toHaveBeenCalledWith('/place/decision-wild?reason_role=wildcard&reason_source=decision_session');
   });
 
+  it('seeds a search-map handoff for today\'s picks and navigates to the contextual Map', async () => {
+    const { useDiscoveryContextStore } = require('../src/stores/discoveryContextStore');
+    useDiscoveryContextStore.setState({ searchMapHandoff: null });
+    mockedUseDecisionSession.mockReturnValue(decisionState([
+      decisionCard('best_fit', 'decision-best', ['top_ranked_in_area']),
+      decisionCard('wildcard', 'decision-wild', ['different_cuisine']),
+    ], true));
+    mockedFetchPlaces.mockResolvedValue(page([makePlace('feed-place', 0.85)]));
+
+    const { findByLabelText } = renderScreen();
+    const mapLink = await findByLabelText("View today's picks on the map");
+    fireEvent.press(mapLink);
+
+    expect(useDiscoveryContextStore.getState().searchMapHandoff).toEqual(
+      expect.objectContaining({
+        label: "Today's picks",
+        scope: 'all',
+        items: expect.arrayContaining([
+          expect.objectContaining({ id: 'decision-best' }),
+          expect.objectContaining({ id: 'decision-wild' }),
+        ]),
+      }),
+    );
+    expect(mockPush).toHaveBeenCalledWith('/(tabs)/map');
+  });
+
+  it('shows no "Map these picks" link when there are no decision cards', async () => {
+    mockedUseDecisionSession.mockReturnValue(decisionState([], false));
+    mockedFetchPlaces.mockResolvedValue(page([makePlace('feed-place', 0.85)]));
+
+    const { findByText, queryByLabelText } = renderScreen();
+    await findByText(/What should I eat\?|MORE TO DISCOVER/);
+
+    expect(queryByLabelText("View today's picks on the map")).toBeNull();
+  });
+
   it('does not organize discovery by catalog tier headers and only surfaces the qualifying reason-coded rail', async () => {
     const places = [
       makePlace('crave1', 0.97),
