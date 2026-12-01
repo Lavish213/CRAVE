@@ -16,6 +16,7 @@ import { useDiscoveryContextStore } from '../src/stores/discoveryContextStore';
 import { useCityStore } from '../src/stores/cityStore';
 import { logRecommendationEvent, logRecommendationEvents } from '../src/utils/recommendationEventQueue';
 import { useLocationStatus } from '../src/hooks/useLocation';
+import { useRecentSearchesStore } from '../src/stores/recentSearchesStore';
 
 const mockPush = jest.fn();
 
@@ -87,6 +88,48 @@ function renderScreen() {
     </QueryClientProvider>,
   );
 }
+
+describe('SearchScreen — zero-query state (Search Screen Contract §5/§6)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedUseLocationStatus.mockReturnValue({ status: 'denied', coords: null, updatedAt: null });
+    useRecentSearchesStore.setState({ queries: [] });
+  });
+
+  it('is never empty on a cold start: shows the intent shortcut and city selector even with no recent searches and no city loaded yet', () => {
+    useCityStore.setState({ selectedCity: null, cities: [] });
+    const { getByText, queryByText } = renderScreen();
+
+    expect(getByText('What are you craving?')).toBeTruthy();
+    // One of the four time-of-day shortcuts (intentShortcutForHour) always renders.
+    expect(
+      ['Breakfast nearby', 'Quick lunch', 'Afternoon coffee', 'Dinner tonight', 'Late-night eats']
+        .some((label) => queryByText(label) !== null),
+    ).toBe(true);
+    // No recent searches yet -- that section is correctly absent, not broken.
+    expect(queryByText('RECENT SEARCHES')).toBeNull();
+    // No cities loaded yet (e.g. this tab opened before the root layout's
+    // initCities() resolves) -- the CITY label still renders, but
+    // CitySelectorStrip itself correctly renders nothing rather than an
+    // empty strip, per its own `cities.length === 0 -> null` guard.
+    expect(getByText('CITY')).toBeTruthy();
+    expect(queryByText('San Francisco')).toBeNull();
+    expect(queryByText('📍 Near Me')).toBeNull();
+  });
+
+  it('shows recent searches and the city selector once both are available', () => {
+    useCityStore.setState({ selectedCity: null, cities: [SF_CITY] });
+    useRecentSearchesStore.setState({ queries: ['ramen', 'tacos'] });
+    const { getByText } = renderScreen();
+
+    expect(getByText('What are you craving?')).toBeTruthy();
+    expect(getByText('RECENT SEARCHES')).toBeTruthy();
+    expect(getByText('ramen')).toBeTruthy();
+    expect(getByText('tacos')).toBeTruthy();
+    expect(getByText('CITY')).toBeTruthy();
+    expect(getByText('San Francisco')).toBeTruthy();
+  });
+});
 
 describe('SearchScreen — location status copy', () => {
   beforeEach(() => {
